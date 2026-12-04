@@ -706,5 +706,26 @@
     "is_partial": false,
     "entry_spot_price": 672.78,
     "exit_spot_price": 673.7
+  },
+  {
+    "id": "5e806671",
+    "symbol": "QQQ",
+    "action": "PUT",
+    "contract_symbol": "QQQ261204P00658000",
+    "strike": 658.0,
+    "expiration": "2026-12-04",
+    "entry_timestamp": "2026-12-04 10:30:02 EST",
+    "exit_timestamp": "2026-12-04 11:00:04 EST",
+    "entry_date": "2026-12-04",
+    "entry_price": 4.67,
+    "exit_price": 3.48,
+    "quantity_closed": 1,
+    "realized_pnl_usd": -119.0,
+    "realized_pnl_pct": -25.48,
+    "exit_reason": "MOMENTUM_EXIT (price 655.1 back above 655.05)",
+    "setup": "Momentum breakdown below noise band 656.1",
+    "is_partial": false,
+    "entry_spot_price": 655.18,
+    "exit_spot_price": 655.04
   }
 ]
