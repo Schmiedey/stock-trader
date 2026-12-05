@@ -365,10 +365,10 @@ function drawChart(){
       const qty=h.initial_quantity||h.quantity_closed||h.current_quantity||1, k=String(h.strike).replace(/\.0$/,''), side=h.action==='CALL'?'C':'P';
       const en=snap(parseNY(h.entry_timestamp)), eid=h.id+'|'+h.entry_timestamp;
       if(en&&!seenEntry.has(eid)){seenEntry.add(eid);
-        const txt=`BUY ${qty}x ${k}${side} @ ${(+h.entry_price).toFixed(2)}`;
+        const sh=h.instrument==='SHARES',txt=sh?`${h.side<0?'SHORT':'BUY'} ${qty} sh @ ${(+h.entry_price).toFixed(2)}`:`BUY ${qty}x ${k}${side} @ ${(+h.entry_price).toFixed(2)}`;
         mk.push({time:en,position:h.action==='CALL'?'belowBar':'aboveBar',color:h.action==='CALL'?'#21d07a':'#ff4d6a',shape:h.action==='CALL'?'arrowUp':'arrowDown',text:txt});note(en,txt)}
       const ex=snap(parseNY(h.exit_timestamp));
-      if(ex){const txt=`SELL ${h.quantity_closed}x @ ${(+h.exit_price).toFixed(2)} ${sgn$(h.realized_pnl_usd)}`;
+      if(ex){const txt=`${h.instrument==='SHARES'&&h.side<0?'COVER':'SELL'} ${h.quantity_closed}x @ ${(+h.exit_price).toFixed(2)} ${sgn$(h.realized_pnl_usd)}`;
         mk.push({time:ex,position:h.action==='CALL'?'aboveBar':'belowBar',color:h.realized_pnl_usd>=0?'#21d07a':'#ff4d6a',shape:'circle',text:txt});note(ex,txt)}
     });
     flyFor(sym).forEach(f=>{
@@ -539,7 +539,7 @@ function renderEdge(){
 function renderHistory(){
   const h=[...(S.history||[])].reverse();$('histCount').textContent=h.length+' closed';
   $('hist').innerHTML=`<tr><th>Time</th><th>Sym</th><th>Contract</th><th class="r">Qty</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">P&amp;L</th><th class="r">%</th><th>Exit</th></tr>`+
-   h.map(x=>`<tr><td class="num dim">${esc((x.exit_timestamp||'').slice(5,16))}</td><td><span class="tag ${x.action}">${x.symbol} ${x.action[0]}</span></td><td class="num">${x.strike}</td><td class="num r">${x.quantity_closed}${x.is_partial?'<span class="dim">p</span>':''}</td>
+   h.map(x=>`<tr><td class="num dim">${esc((x.exit_timestamp||'').slice(5,16))}</td><td><span class="tag ${x.action}">${x.symbol} ${x.action[0]}</span></td><td class="num">${x.instrument==='SHARES'?(x.side<0?'short':'long')+' sh':x.strike}</td><td class="num r">${x.quantity_closed}${x.is_partial?'<span class="dim">p</span>':''}</td>
      <td class="num r">${(+x.entry_price).toFixed(2)}</td><td class="num r">${(+x.exit_price).toFixed(2)}</td><td class="num r ${cls(x.realized_pnl_usd)}" style="font-weight:700">${sgn$(x.realized_pnl_usd)}</td><td class="num r ${cls(x.realized_pnl_pct)}">${(+x.realized_pnl_pct).toFixed(1)}</td>
      <td class="dim" style="font-size:11px">${esc((x.exit_reason||'').replace(/_/g,' ').toLowerCase())}</td></tr>`).join('');
 }

@@ -60,6 +60,21 @@ ITM gives up some upside when options are cheap but holds up best when they are 
 
 Live paper entries also re-price the ~15-minute-old CBOE quote properly (vol solved from the delayed mid, then Black-Scholes at the current spot and time, plus half the spread) instead of a delta-only shift that ignored 15 minutes of time decay and gamma.
 
+## v4.2 (2026-12-05): trade the signal in shares, not 0DTE options
+
+Live paper, 17 momentum trades (Nov 13 - Dec 4) on 0.5% ITM 0DTE options: **-$675, PF 0.50**. The same entries and exits in 65 QQQ shares (≈ the option's delta) would have made -$208. Options cost **~$27 per trade** in theta, spread and 0DTE IV (live IV runs 1.35-1.5× the VXN model at 10-11 ET, when most entries happen). The model assumed ~$7. The signal earns about $17 per trade at that size in-sample, so the option expression loses even when the signal works (Dec 4: put −$119 while QQQ moved its way). This trips the pre-registered rule below (PF < 0.9 → shares).
+
+`shares.py`, frozen v4 rule, 37 shares (~$25k notional), 1 bp round-trip cost:
+
+| | Holdout 2019–20 | 2021–26 |
+|---|---|---|
+| Shares, band stop (live rule) | +$594, PF 1.10 | +$8,446, PF 1.25, every year positive |
+| 0.5% ITM option @ 1.35× IV (model) | +$806, PF 1.06 | +$5,825, PF 1.17 |
+| Shares, max 1 trade/day | +$292, PF 1.07 | +$4,356, PF 1.17 |
+| Shares, VWAP stop | +$538, PF 1.09 | +$8,139, PF 1.23 |
+
+Re-entries help, so the live rule stays as is. Vol-targeted sizing (`improve.py`) adds nothing out of sample (Sharpe 0.87 vs 0.83), so size is fixed at account equity / price. A CALL signal buys shares and a PUT signal sells them short. Fills are the last price ± 0.5 bp per side. Exits happen only on the band at the 30-minute marks, or flat at 15:50. Expect about +$1–1.5k a year on $25k if 2021–26 holds, and much less if it looks like the 2019–20 holdout. Win rate is ~30%. `config.json` `"expression": "options"` switches back.
+
 ## Honest limits
 
 - The option P&L is modelled. Real 0DTE IV runs 1.0–1.5× the VIX model through the day (`data/iv_calibration.jsonl`); at 1.4× the edge is thin. The shares result (Sharpe ~1.1) is the solid number; the options version is a leveraged bet on it.
@@ -69,7 +84,7 @@ Live paper entries also re-price the ~15-minute-old CBOE quote properly (vol sol
 
 ## Paper checkpoint
 
-After 40 trades (~8 weeks): expect PF > 1.1 and 25–35% winners. If PF < 0.9, the option pricing is eating the edge: switch the expression to shares.
+v4.1 options: tripped at 17 trades (PF 0.50), so v4.2 trades shares. v4.2 shares: score a new count from the first share trade. After 40 trades (~8 weeks) expect PF around 1.1–1.25 and 25–35% winners. If PF < 0.9 after 60+ share trades, the signal itself is not working live: stop trading it rather than tuning it.
 
 ## Reproduce
 

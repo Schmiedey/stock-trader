@@ -107,7 +107,10 @@ def open_position(
     setup_name: str = "Manual Scalp",
     notes: str = "",
     entry_spot_price: float = 0.0,
-    iv: float = 0.16
+    iv: float = 0.16,
+    instrument: str = "OPTION",
+    side: int = 1,
+    multiplier: float = 100.0
 ) -> dict:
     """Create and record a new open position with complete risk parameters."""
     positions = load_active_positions()
@@ -140,7 +143,11 @@ def open_position(
         "elapsed_minutes": 0.0,
         "status": "OPEN",
         "setup": setup_name,
-        "notes": notes
+        "notes": notes,
+        # v4.2: SHARES positions are long (side 1, CALL signal) or short (side -1, PUT signal) stock
+        "instrument": instrument,
+        "side": side,
+        "multiplier": multiplier,
     }
 
     positions.append(position)
@@ -175,8 +182,9 @@ def close_position(
     qty_to_close = pos["current_quantity"] if (partial_qty is None or partial_qty >= pos["current_quantity"]) else partial_qty
     remaining_qty = pos["current_quantity"] - qty_to_close
 
-    realized_pnl_usd = round((exit_price - pos["entry_price"]) * 100.0 * qty_to_close, 2)
-    realized_pnl_pct = round(((exit_price - pos["entry_price"]) / pos["entry_price"]) * 100.0, 2)
+    side, mult = pos.get("side", 1), pos.get("multiplier", 100.0)
+    realized_pnl_usd = round((exit_price - pos["entry_price"]) * side * mult * qty_to_close, 2)
+    realized_pnl_pct = round(((exit_price - pos["entry_price"]) / pos["entry_price"]) * side * 100.0, 2)
     timestamp = get_current_timestamp_ny()
 
     trade_record = {
@@ -200,6 +208,8 @@ def close_position(
         # underlying prices, so charts can draw the trade on the SPY/QQQ candles
         "entry_spot_price": pos.get("entry_spot_price", 0.0),
         "exit_spot_price": pos.get("current_spot_price", 0.0),
+        "instrument": pos.get("instrument", "OPTION"),
+        "side": side,
     }
 
     history.append(trade_record)
@@ -253,6 +263,11 @@ def update_active_positions_quotes(save: bool = True) -> list[dict]:
             spot_px = pos.get("current_spot_price") or pos.get("entry_spot_price") or (742.0 if symbol == "SPY" else 654.0)
 
         pos["current_spot_price"] = round(spot_px, 2)
+
+        if pos.get("instrument") == "SHARES":
+            mark_shares(pos, spot_px, now_epoch)
+            updated = True
+            continue
 
         # 2. Compute theoretical Black-Scholes fair value
         tte_years = calculate_time_to_expiration_years(expiration)
@@ -334,6 +349,24 @@ def update_active_positions_quotes(save: bool = True) -> list[dict]:
         save_active_positions(positions)
 
     return positions
+
+
+def share_fill(price: float, side: int, cost_bp: float, opening: bool) -> float:
+    """Paper fill for stock: pay cost_bp (half-spread + slippage) on each side of the trade."""
+    sign = side if opening else -side
+    return round(price * (1 + sign * cost_bp / 1e4), 2)
+
+
+def mark_shares(pos: dict, spot: float, now_epoch: float | None = None) -> dict:
+    """Mark a SHARES position to the underlying's last price."""
+    side, qty, entry = pos.get("side", 1), pos["current_quantity"], pos["entry_price"]
+    pos["current_price"] = round(spot, 2)
+    pos["quote_source"] = "SPOT"
+    pos["unrealized_pnl_usd"] = round((spot - entry) * side * qty, 2)
+    pos["unrealized_pnl_pct"] = round((spot / entry - 1) * side * 100.0, 2)
+    now_epoch = now_epoch or time.time()
+    pos["elapsed_minutes"] = round((now_epoch - pos.get("entry_epoch", now_epoch)) / 60.0, 1)
+    return pos
 
 
 def get_today_stats() -> dict:

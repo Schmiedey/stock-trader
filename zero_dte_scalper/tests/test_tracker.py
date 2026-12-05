@@ -105,3 +105,59 @@ def test_remark_leaves_fixed_era_trades_alone_and_restores_them(tmp_path, monkey
     assert T.remark_momentum_history() == 1
     r = json.loads(f.read_text())[0]
     assert r["exit_price"] == 4.29 and r["realized_pnl_usd"] == 44.0 and "remarked" not in r
+
+
+# ---- v4.2: momentum traded in shares ----
+from zero_dte_scalper.src.exits import decide_exit
+
+
+def _positions(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "ACTIVE_POSITIONS_FILE", tmp_path / "active_positions.json")
+    monkeypatch.setattr(T, "TRADE_HISTORY_FILE", tmp_path / "trade_history.json")
+    (tmp_path / "active_positions.json").write_text("[]")
+    (tmp_path / "trade_history.json").write_text("[]")
+
+
+def _open_shares(side, entry=650.0, qty=38):
+    return T.open_position(symbol="QQQ", action="CALL" if side > 0 else "PUT", contract_symbol="QQQ X",
+                           strike=None, expiration="2026-12-07", entry_price=entry, quantity=qty,
+                           stop_loss_price=0, tp1_price=0, tp2_price=0, entry_spot_price=entry,
+                           instrument="SHARES", side=side, multiplier=1.0)
+
+
+def test_share_fill_charges_cost_both_ways():
+    assert T.share_fill(650.0, 1, 0.5, opening=True) == 650.03     # buy a bit above
+    assert T.share_fill(650.0, 1, 0.5, opening=False) == 649.97    # sell a bit below
+    assert T.share_fill(650.0, -1, 0.5, opening=True) == 649.97    # short a bit below
+    assert T.share_fill(650.0, -1, 0.5, opening=False) == 650.03   # cover a bit above
+
+
+def test_short_shares_profit_when_price_falls(tmp_path, monkeypatch):
+    _positions(tmp_path, monkeypatch)
+    pos = _open_shares(-1)
+    T.mark_shares(pos, 645.0)
+    assert pos["unrealized_pnl_usd"] == 190.0 and pos["unrealized_pnl_pct"] > 0
+    rec = T.close_position(pos["id"], exit_price=645.0, reason="MOMENTUM_EXIT")
+    assert rec["realized_pnl_usd"] == 190.0 and rec["instrument"] == "SHARES" and rec["side"] == -1
+
+
+def test_long_shares_pnl_has_no_option_multiplier(tmp_path, monkeypatch):
+    _positions(tmp_path, monkeypatch)
+    pos = _open_shares(1)
+    rec = T.close_position(pos["id"], exit_price=649.0, reason="MOMENTUM_EXIT")
+    assert rec["realized_pnl_usd"] == -38.0
+
+
+def test_option_records_keep_x100_pnl(tmp_path, monkeypatch):
+    _positions(tmp_path, monkeypatch)
+    pos = T.open_position(symbol="QQQ", action="PUT", contract_symbol="QQQ P", strike=650.0, expiration="2026-12-07",
+                          entry_price=2.00, quantity=1, stop_loss_price=0.1, tp1_price=3, tp2_price=4)
+    assert T.close_position(pos["id"], exit_price=2.50)["realized_pnl_usd"] == 50.0
+
+
+def test_shares_ignore_option_premium_rules_but_go_flat_at_close():
+    cfg = {"stop_loss_pct": 0.2, "take_profit_1_pct": 0.3, "take_profit_2_pct": 0.8, "max_hold_time_minutes": 20}
+    pos = dict(id="s", symbol="QQQ", action="PUT", instrument="SHARES", side=-1, entry_price=650.0,
+               current_price=700.0, current_quantity=38, elapsed_minutes=300, unrealized_pnl_pct=-7.7)
+    assert decide_exit(pos, cfg, "PRIME_MORNING")["action"] is None       # no TP2/stagnation on a short
+    assert decide_exit(pos, cfg, "MANDATORY_FLAT")["action"]["tag"] == "EOD"

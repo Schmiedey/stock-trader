@@ -103,7 +103,9 @@ from zero_dte_scalper.src.tracker import (
     update_active_positions_quotes,
     get_today_stats,
     calculate_performance_metrics,
-    get_current_timestamp_ny
+    get_current_timestamp_ny,
+    get_today_ny_date,
+    share_fill,
 )
 
 
@@ -158,6 +160,42 @@ class ZeroDteScalperDaemon:
         except Exception as e:
             log(f"Failed to write telemetry: {e}")
 
+    def share_exit_price(self, pos: dict) -> float:
+        """Closing fill for a SHARES position: last spot price minus the per-side cost."""
+        spot = pos.get("current_spot_price") or pos.get("current_price") or pos["entry_price"]
+        return share_fill(spot, pos.get("side", 1), self.config.get("share_cost_bp", 0.5), opening=False)
+
+    def enter_shares(self, symbol: str, action: str, sig: dict) -> dict | None:
+        """v4.2 expression: trade the momentum signal in the stock itself (long on CALL, short on PUT).
+        research/RESULTS.md: 0DTE options cost ~$27/trade live, more than the signal earns; shares cost ~1bp."""
+        spot = float(sig.get("current_price") or 0)
+        if spot <= 0:
+            return None
+        side = 1 if action == "CALL" else -1
+        notional = self.config.get("account_equity", 25000.0) * self.config.get("share_leverage", 1.0)
+        qty = int(notional // spot)
+        if qty < 1:
+            return None
+        px = share_fill(spot, side, self.config.get("share_cost_bp", 0.5), opening=True)
+        pos = open_position(
+            symbol=symbol, action=action, contract_symbol=f"{symbol} {'LONG' if side > 0 else 'SHORT'}",
+            strike=None, expiration=get_today_ny_date(), entry_price=px, quantity=qty,
+            stop_loss_price=0.0, tp1_price=0.0, tp2_price=0.0,
+            setup_name=sig.get("primary_setup", "Momentum"), entry_spot_price=spot,
+            iv=0.0, instrument="SHARES", side=side, multiplier=1.0)
+        active_now = load_active_positions()
+        for p in active_now:
+            if p["id"] == pos["id"]:
+                p["entry_mark"] = sig.get("timestamp")
+        save_active_positions(active_now)
+        log("=" * 70)
+        log(f"⚡ [MOMENTUM ENTRY] {'BUY' if side > 0 else 'SELL SHORT'} {qty} {symbol} @ ${px:.2f} "
+            f"(spot ${spot:.2f}, notional ${qty * px:,.0f}) | {sig.get('primary_setup')}")
+        log("=" * 70)
+        journal({"symbol": symbol, "event": "ENTRY", "action": action, "instrument": "SHARES",
+                 "contract": pos["contract_symbol"], "qty": qty, "entry_price": px, "setup": sig.get("primary_setup")})
+        return pos
+
     def manage_active_positions(self):
         """Check stop-loss, profit targets, stagnation, and invalidation (levels from config)."""
         try:
@@ -184,9 +222,12 @@ class ZeroDteScalperDaemon:
                     why = None
                     log(f"Momentum exit check failed for {pos['symbol']}: {e}")
                 if why:
-                    # sell at the bid: mark minus half the spread seen at entry (marks are last/mid, not bid)
-                    mark = pos.get("current_price", pos["entry_price"])
-                    exit_px = round(max(0.01, mark - pos.get("entry_spread", 0.04) / 2), 2)
+                    if pos.get("instrument") == "SHARES":
+                        exit_px = self.share_exit_price(pos)
+                    else:
+                        # sell at the bid: mark minus half the spread seen at entry (marks are last/mid, not bid)
+                        mark = pos.get("current_price", pos["entry_price"])
+                        exit_px = round(max(0.01, mark - pos.get("entry_spread", 0.04) / 2), 2)
                     close_position(position_id=pos_id, exit_price=exit_px, reason=why)
                     log(f"↩️ [{why}] | {contract_sym}")
                     journal({"symbol": pos["symbol"], "event": "EXIT", "reason": why, "contract": contract_sym})
@@ -208,7 +249,9 @@ class ZeroDteScalperDaemon:
                 continue
             try:
                 curr_px = pos.get("current_price", pos["entry_price"])
-                if sp.get("mode") == "momentum":   # sell at the bid, not the mark
+                if pos.get("instrument") == "SHARES":
+                    curr_px = self.share_exit_price(pos)
+                elif sp.get("mode") == "momentum":   # sell at the bid, not the mark
                     curr_px = round(max(0.01, curr_px - pos.get("entry_spread", 0.04) / 2), 2)
                 if act["kind"] == "partial":
                     close_position(position_id=pos_id, exit_price=curr_px, reason=act["reason"], partial_qty=act["qty"])
@@ -283,6 +326,14 @@ class ZeroDteScalperDaemon:
                 # Require a directional trigger with zero vetoes
                 if action in ["CALL", "PUT"] and conviction in ["HIGH", "MEDIUM"]:
                     log(f"🔍 [SIGNAL DETECTED] {symbol} {action} ({conviction}) | Setup: {sig.get('primary_setup')}")
+
+                    if self.config.get("expression") == "shares":
+                        if self.enter_shares(symbol, action, sig):
+                            if not hasattr(self, "last_entry_bar"):
+                                self.last_entry_bar = {}
+                            self.last_entry_bar[symbol] = bar_key
+                            break
+                        continue
 
                     rec = select_best_contract(symbol=symbol, action=action, config=self.config, spot=sig.get("current_price"))
                     if not rec or not rec.get("contract"):

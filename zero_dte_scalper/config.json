@@ -1,6 +1,6 @@
 {
   "strategy": "0DTE_Intraday_Momentum",
-  "version": "4.1.2",
+  "version": "4.2.0",
   "underlyings": [
     "QQQ",
     "SPY"
@@ -76,5 +76,9 @@
     "units": 2,
     "min_credit": 0.3
   },
-  "target_moneyness_pct": 0.5
+  "target_moneyness_pct": 0.5,
+  "expression": "shares",
+  "share_leverage": 1.0,
+  "share_cost_bp": 0.5,
+  "expression_note": "v4.2: momentum signal traded in QQQ shares (long on breakout, short on breakdown), $25k notional, 0.5bp cost per side. Live 0DTE options lost ~$27/trade to theta/spread/IV vs the same trades in shares (17 trades: -$675 options vs -$208 share-equivalent). Backtest shares: 2019-20 holdout PF 1.10, 2021-26 PF 1.25, every year positive. Set expression to 'options' to go back."
 }

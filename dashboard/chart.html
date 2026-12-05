@@ -276,7 +276,7 @@ function drawTrades(){
   const note=(t,s)=>(tradeIdx[t]=tradeIdx[t]||[]).push(s);
   if(S&&showTrades&&bars.length){
     scalperTrades().forEach(tr=>{
-      const k=String(tr.strike).replace(/\.0$/,'')+(tr.action==='CALL'?'C':'P');
+      const k=tr.instrument==='SHARES'?(tr.symbol+(tr.side<0?' short':'')):String(tr.strike).replace(/\.0$/,'')+(tr.action==='CALL'?'C':'P');
       const en=snapT(parseNY(tr.entry_timestamp));
       if(en){const s=`Buy ${tr.initial_quantity||tr.qty} ${k} @ ${(+tr.entry_price).toFixed(2)}`;
         mk.push({time:en,position:'belowBar',color:C.blue,shape:'arrowUp',text:s});note(en,s)}
@@ -396,7 +396,7 @@ function renderPanel(){
         :`<tr><td><b>${p.symbol}</b></td><td><span class="side fly">SELL FLY</span></td><td>${p.center-p.width}/${p.center}/${p.center+p.width} 0DTE</td><td class="r">${p.units}</td><td class="r">${(+p.credit).toFixed(2)} cr</td><td class="r">${(+p.mark_cost).toFixed(2)}</td><td class="r ${cls(p.unrealized_pnl_usd)}">${sgn$(p.unrealized_pnl_usd)}</td><td class="mut">${esc((p.entry_time||'').slice(11,16))}</td><td class="r mut">auto-close ${esc(P.config?.close_time||'15:50')}</td></tr>`).join('')+`</table>`
       :`<div class="empty">No open positions. The scalper trades 9:45–11:30 ET; the iron fly opens at ${esc(P.config?.entry_time||'13:30')} ET.</div>`;
   }else if(panelTab==='hist'){
-    const rows=[...(S.history||[]).map(x=>({t:parseNY(x.exit_timestamp),sym:x.symbol,side:`<span class="side buy">BUY ${x.action}</span>`,c:x.contract_symbol,q:x.quantity_closed,e:(+x.entry_price).toFixed(2),x:(+x.exit_price).toFixed(2),p:x.realized_pnl_usd,why:x.exit_reason})),
+    const rows=[...(S.history||[]).map(x=>({t:parseNY(x.exit_timestamp),sym:x.symbol,side:`<span class="side buy">${x.instrument==='SHARES'?(x.side<0?'SHORT':'LONG'):'BUY '+x.action}</span>`,c:x.contract_symbol,q:x.quantity_closed,e:(+x.entry_price).toFixed(2),x:(+x.exit_price).toFixed(2),p:x.realized_pnl_usd,why:x.exit_reason})),
       ...(P.history||[]).map(x=>({t:parseNY(x.exit_time),sym:x.symbol,side:'<span class="side fly">SELL FLY</span>',c:`${x.center-x.width}/${x.center}/${x.center+x.width}`,q:x.units,e:(+x.credit).toFixed(2)+' cr',x:(+x.exit_cost).toFixed(2),p:x.realized_pnl_usd,why:x.exit_reason}))].sort((a,b)=>b.t-a.t);
     h=rows.length?`<table><tr><th>Closed</th><th>Symbol</th><th>Side</th><th>Contract</th><th class="r">Qty</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">Realized P&amp;L</th><th>Reason</th></tr>`+
       rows.map(r=>`<tr><td class="mut">${r.t?new Date((r.t+ETOFF)*1000).toISOString().slice(5,16).replace('T',' '):''}</td><td><b>${r.sym}</b></td><td>${r.side}</td><td>${esc(r.c)}</td><td class="r">${r.q}</td><td class="r">${r.e}</td><td class="r">${r.x}</td><td class="r ${cls(r.p)}" style="font-weight:600">${sgn$(r.p)}</td><td class="mut">${esc((r.why||'').replace(/_/g,' ').toLowerCase())}</td></tr>`).join('')+`</table>`

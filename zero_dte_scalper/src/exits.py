@@ -36,6 +36,14 @@ def decide_exit(pos: dict, config: dict, session_phase: str = "") -> dict:
     out = {"updates": {}, "action": None, "log": None}
     close = lambda reason, tag: {"kind": "close", "qty": qty, "reason": reason, "tag": tag}
 
+    # SHARES (v4.2): premium stops/targets are option rules. Stock exits only on the momentum
+    # band (checked by the runner at the 30-minute marks) or flat before the close.
+    if pos.get("instrument") == "SHARES":
+        if session_phase in ("MANDATORY_FLAT", "MANDATORY_EXIT", "CLOSED", "AFTER_HOURS"):
+            out["action"] = close("MANDATORY_EOD_EXIT", "EOD")
+            out["log"] = f"⏰ [MANDATORY EOD EXIT] @ ${px:.2f}"
+        return out
+
     # 1. Premium stop, confirmed over N consecutive checks so one bad print can't stop us out
     # stop_mode "underlying": no tight premium stop; the chart level (underlying_stop) is the
     # real stop via step 5, with a wide catastrophic premium stop as a backstop.
