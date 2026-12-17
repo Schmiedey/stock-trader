@@ -842,5 +842,28 @@
     "exit_spot_price": 636.15,
     "instrument": "SHARES",
     "side": -1
+  },
+  {
+    "id": "9b9a394d",
+    "symbol": "QQQ",
+    "action": "CALL",
+    "contract_symbol": "QQQ LONG",
+    "strike": null,
+    "expiration": "2026-12-17",
+    "entry_timestamp": "2026-12-17 10:00:10 EST",
+    "exit_timestamp": "2026-12-17 15:50:03 EST",
+    "entry_date": "2026-12-17",
+    "entry_price": 657.55,
+    "exit_price": 665.11,
+    "quantity_closed": 38,
+    "realized_pnl_usd": 287.28,
+    "realized_pnl_pct": 1.15,
+    "exit_reason": "MANDATORY_EOD_EXIT",
+    "setup": "Momentum breakout above noise band 654.61",
+    "is_partial": false,
+    "entry_spot_price": 657.52,
+    "exit_spot_price": 665.14,
+    "instrument": "SHARES",
+    "side": 1
   }
 ]
