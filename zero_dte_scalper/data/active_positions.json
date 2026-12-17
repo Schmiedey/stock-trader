@@ -1,1 +1,35 @@
-[]
+[
+  {
+    "id": "9b9a394d",
+    "symbol": "QQQ",
+    "action": "CALL",
+    "contract_symbol": "QQQ LONG",
+    "strike": null,
+    "expiration": "2026-12-17",
+    "entry_timestamp": "2026-12-17 10:00:10 EST",
+    "entry_epoch": 1797519610.1461024,
+    "entry_date": "2026-12-17",
+    "entry_price": 657.55,
+    "entry_spot_price": 657.52,
+    "current_spot_price": 664.63,
+    "iv": 0.0,
+    "initial_quantity": 38,
+    "current_quantity": 38,
+    "stop_loss_price": 0.0,
+    "tp1_price": 0.0,
+    "tp2_price": 0.0,
+    "tp1_hit": false,
+    "current_price": 664.63,
+    "unrealized_pnl_usd": 269.04,
+    "unrealized_pnl_pct": 1.08,
+    "elapsed_minutes": 223.4,
+    "status": "OPEN",
+    "setup": "Momentum breakout above noise band 654.61",
+    "notes": "",
+    "instrument": "SHARES",
+    "side": 1,
+    "multiplier": 1.0,
+    "entry_mark": "2026-12-17 10:00",
+    "quote_source": "SPOT"
+  }
+]
