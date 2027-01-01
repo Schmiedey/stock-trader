@@ -934,5 +934,28 @@
     "exit_spot_price": 668.94,
     "instrument": "SHARES",
     "side": -1
+  },
+  {
+    "id": "6c5ae1a8",
+    "symbol": "QQQ",
+    "action": "PUT",
+    "contract_symbol": "QQQ SHORT",
+    "strike": null,
+    "expiration": "2026-12-31",
+    "entry_timestamp": "2026-12-31 10:30:09 EST",
+    "exit_timestamp": "2026-12-31 19:59:02 EST",
+    "entry_date": "2026-12-31",
+    "entry_price": 664.01,
+    "exit_price": 662.55,
+    "quantity_closed": 37,
+    "realized_pnl_usd": 54.02,
+    "realized_pnl_pct": 0.22,
+    "exit_reason": "MANDATORY_EOD_EXIT",
+    "setup": "Momentum breakdown below noise band 664.93",
+    "is_partial": false,
+    "entry_spot_price": 664.04,
+    "exit_spot_price": 662.52,
+    "instrument": "SHARES",
+    "side": -1
   }
 ]
