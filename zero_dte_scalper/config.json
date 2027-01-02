@@ -1,6 +1,6 @@
 {
   "strategy": "0DTE_Intraday_Momentum",
-  "version": "4.2.1",
+  "version": "4.2.2",
   "underlyings": [
     "QQQ",
     "SPY"

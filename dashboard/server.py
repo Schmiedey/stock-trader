@@ -16,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ZERO_DTE_DIR = BASE_DIR / "zero_dte_scalper"
 HTML_PATH = Path(__file__).resolve().parent / "index.html"
 CHART_PATH = Path(__file__).resolve().parent / "chart.html"
+HOME_PATH = Path(__file__).resolve().parent / "home.html"
 _series_cache: dict = {}
 
 
@@ -338,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(get_quotes())
         if path.startswith("/api/"):
             return self._json({"ok": False, "error": "use POST for actions"}, 405)
-        page = HTML_PATH if path.startswith("/analytics") else CHART_PATH
+        page = HTML_PATH if path.startswith("/analytics") else CHART_PATH if path.startswith("/chart") else HOME_PATH
         if not page.exists():
             page = HTML_PATH
         body = page.read_bytes() if page.exists() else b"<h1>Dashboard HTML not found.</h1>"

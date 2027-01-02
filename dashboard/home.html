@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QQQ Paper Bot</title>
+<style>
+:root{color-scheme:light dark;--page:#f9f9f7;--card:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--line:#e1e0d9;--series:#2a78d6;--up:#006300;--down:#b42323}
+@media(prefers-color-scheme:dark){:root{--page:#0d0d0d;--card:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--line:#2c2c2a;--series:#3987e5;--up:#0ca30c;--down:#f07070}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 20px 56px}
+header{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;margin-bottom:36px}
+h1{font-size:18px;margin:0}
+h2{font-size:17px;margin:0 0 10px}
+header span{color:var(--ink2)}
+nav{margin-left:auto;display:flex;gap:18px}
+a{color:var(--series)}
+.hero{font-size:clamp(40px,9vw,60px);font-weight:650;letter-spacing:-.02em;line-height:1.1}
+p{margin:0}
+.sub{color:var(--ink2)}
+.up{color:var(--up)}.down{color:var(--down)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:32px 0 36px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.card strong{display:block;font-size:20px;font-weight:600;margin-bottom:4px}
+progress{display:block;width:100%;height:8px;margin:12px 0;accent-color:var(--series)}
+section{margin-bottom:36px}
+#plot{position:relative}
+svg{display:block;width:100%;height:220px;overflow:visible}
+svg text{fill:var(--ink2);font-size:12px}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--ink2);font-size:14px}
+th,td{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.n{text-align:right}
+td:last-child{white-space:normal;padding-right:0}
+td small{display:block;color:var(--ink2);font-size:13px}
+@media(max-width:620px){.two{grid-template-columns:1fr}.opt{display:none}nav{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>QQQ paper bot</h1><span id="status" role="status">Loading…</span>
+<nav><a href="/chart?s=QQQ">Price chart</a><a href="/analytics">Analytics</a></nav></header>
+<div id="body" hidden>
+  <p class="sub" id="heroLabel"></p>
+  <p class="hero" id="hero"></p>
+  <p class="sub" id="heroSub"></p>
+  <div class="two">
+    <div class="card"><h2>Right now</h2><div id="now"></div></div>
+    <div class="card"><h2>Is it working?</h2><div id="verdict"></div></div>
+  </div>
+  <section><h2>Total profit after each trade</h2><div id="plot"></div></section>
+  <section><h2>Trades</h2><div class="scroll"><table><thead><tr><th>Opened</th><th>Trade</th><th class="n opt">In</th><th class="n opt">Out</th><th class="n">Result</th><th>Why it closed</th></tr></thead><tbody id="trades"></tbody></table></div></section>
+  <p class="sub" id="old"></p>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const usd=(v,d=2)=>(v<0?'−':v>0?'+':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const tone=v=>v>0?'up':v<0?'down':'';
+const sum=(a,k)=>a.reduce((t,x)=>t+(x[k]||0),0);
+const day=ts=>new Date(ts.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const TARGET=40, STOP_AT=60;            // research/RESULTS.md: judge after 40 trades, stop under 0.9 after 60
+
+function why(t){
+  const late=t.exit_timestamp.slice(0,10)!==t.entry_timestamp.slice(0,10)||t.exit_timestamp.slice(11,16)>='16:00';
+  const r=t.exit_reason||'';
+  const text=r.startsWith('MOMENTUM')?'Move faded':r.includes('EOD')?'End of day':r.startsWith('Manual')?'Closed by hand':r;
+  return esc(text)+(late?`<small>Closed late, ${day(t.exit_timestamp)} ${esc(t.exit_timestamp.slice(11,16))}</small>`:'');
+}
+function verdict(n,pf){
+  if(n<TARGET)return ['Too early to tell',`${n} of ${TARGET} trades needed before the result means much.`];
+  if(pf>=1.1)return ['Yes, on target','Wins are beating losses by at least the margin we expected.'];
+  if(pf>=.9)return ['Not clearly','Wins and losses are close to even.'];
+  return n>=STOP_AT?['No, time to stop','Losses are clearly beating wins.']:['Not so far',`Losing. Stop if this holds at ${STOP_AT} trades.`];
+}
+function plot(trades){
+  const box=$('plot');
+  if(!trades.length){box.innerHTML='<p class="sub">The line starts after the first trade closes.</p>';return}
+  let t=0;const pts=[{v:0,l:'Start'},...trades.map(x=>({v:t+=x.realized_pnl_usd,l:`${day(x.exit_timestamp)}: ${usd(x.realized_pnl_usd)}`}))];
+  const W=box.clientWidth,H=220,L=58,R=76,T=14,B=26,lo=Math.min(...pts.map(p=>p.v)),hi=Math.max(...pts.map(p=>p.v)),span=hi-lo||1;
+  const X=i=>L+i*(W-L-R)/(pts.length-1),Y=v=>T+(hi-v)/span*(H-T-B),last=pts.length-1;
+  const raw=span/3,mag=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(m=>m*mag).find(s=>s>=raw);
+  let grid='';for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)grid+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?'var(--ink2)':'var(--line)'}"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end">${usd(Math.abs(v)<1e-9?0:v,0)}</text>`;
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running total after each trade, now ${usd(pts[last].v)}. Each trade is in the table below.">${grid}
+    <polyline points="${pts.map((p,i)=>X(i)+','+Y(p.v)).join(' ')}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round"/>
+    <circle id="dot" cx="${X(last)}" cy="${Y(pts[last].v)}" r="5" fill="var(--series)" stroke="var(--page)" stroke-width="2"/>
+    <text x="${X(last)+10}" y="${Y(pts[last].v)+4}" style="fill:var(--ink);font-weight:600">${usd(pts[last].v,0)}</text>
+    <text x="${L}" y="${H-4}">Start</text><text x="${X(last)}" y="${H-4}" text-anchor="end">${day(trades.at(-1).exit_timestamp)}</text></svg><div id="tip" hidden></div>`;
+  const put=i=>{$('dot').setAttribute('cx',X(i));$('dot').setAttribute('cy',Y(pts[i].v))};
+  box.onpointermove=e=>{
+    const i=Math.max(0,Math.min(last,Math.round((e.clientX-box.getBoundingClientRect().left-L)/(W-L-R)*last))),tip=$('tip');
+    put(i);tip.hidden=false;tip.textContent=`${pts[i].l}${i?`, total ${usd(pts[i].v)}`:''}`;
+    tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,X(i)-tip.offsetWidth/2))+'px';
+  };
+  box.onpointerleave=()=>{$('tip').hidden=true;put(last)};
+}
+let S,drawn='';
+function render(){
+  const hist=S.history||[],shares=hist.filter(t=>t.instrument==='SHARES'),opts=hist.filter(t=>t.instrument!=='SHARES');
+  const n=shares.length,total=sum(shares,'realized_pnl_usd'),wins=shares.filter(t=>t.realized_pnl_usd>0),losses=shares.filter(t=>t.realized_pnl_usd<0);
+  const lost=-sum(losses,'realized_pnl_usd'),pf=lost?sum(wins,'realized_pnl_usd')/lost:wins.length?Infinity:0;
+  const open=!!S.session?.is_market_open;
+  $('status').textContent=(S.daemon_running?'Bot running':'⚠ Bot stopped')+(open?', market open':', market closed');
+  $('heroLabel').textContent=n?`Paper profit since ${day(shares[0].entry_timestamp)}`:'Paper profit';
+  $('hero').textContent=usd(total);$('hero').className='hero '+tone(total);
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'}),td=shares.filter(t=>t.exit_timestamp.startsWith(today));
+  $('heroSub').textContent=`${n} trades: ${wins.length} won, ${losses.length} lost. `+(td.length?`Today: ${usd(sum(td,'realized_pnl_usd'))}.`:'No trades closed today.');
+  const p=(S.active_positions||[])[0],px=S.symbols?.QQQ?.current_price;
+  $('now').innerHTML=p?`<strong>${p.side<0?'Betting QQQ falls':'Betting QQQ rises'}: <span class="${tone(p.unrealized_pnl_usd)}">${usd(p.unrealized_pnl_usd||0)}</span></strong><p class="sub">${esc(p.current_quantity)} shares from $${(+p.entry_price).toFixed(2)}, now $${(+p.current_spot_price).toFixed(2)}. Closes by 15:50 ET at the latest.</p>`
+    :`<strong>Not in a trade</strong><p class="sub">${px?`QQQ last at $${px.toFixed(2)}. `:''}On market days the bot checks every 30 minutes from 10:00 to 15:30 ET and only trades unusually strong moves.</p>`;
+  const [head,text]=verdict(n,pf);
+  $('verdict').innerHTML=`<strong>${head}</strong><p class="sub">${text}</p><progress max="${TARGET}" value="${Math.min(n,TARGET)}" aria-label="Trades toward ${TARGET}"></progress><p class="sub">${lost?`So far it has made $${pf.toFixed(2)} for every $1 lost. We expect about $1.10 to $1.25 over time.`:'No losing trades yet.'}</p>`;
+  $('trades').innerHTML=[...shares].reverse().map(t=>`<tr><td>${day(t.entry_timestamp)}<small>${esc(t.entry_timestamp.slice(11,16))} ET</small></td><td>${t.side<0?'Short':'Buy'}<small>${esc(t.quantity_closed)} shares</small></td><td class="n opt">$${t.entry_price.toFixed(2)}</td><td class="n opt">$${t.exit_price.toFixed(2)}</td><td class="n ${tone(t.realized_pnl_usd)}">${usd(t.realized_pnl_usd)}</td><td>${why(t)}</td></tr>`).join('')||'<tr><td colspan="6" class="sub">No trades yet.</td></tr>';
+  const fly=S.premium?.history||[],stuck=S.premium?.config?.enabled?0:(S.premium?.positions||[]).length,oldPnl=sum(opts,'realized_pnl_usd')+sum(fly,'realized_pnl_usd');
+  $('old').textContent=`Not included above: the older options strategies, now switched off, ${oldPnl<0?'lost':'made'} ${usd(Math.abs(oldPnl)).slice(1)}. With them, the whole paper account is at ${usd(oldPnl+total)}.`+(stuck?` ${stuck} old options position was never closed and isn't counted.`:'');
+  $('body').hidden=false;
+  const key=n+':'+total+':'+$('plot').clientWidth;if(key!==drawn){drawn=key;plot(shares)}
+}
+async function poll(){
+  try{
+    const r=await fetch('/api/state');if(!r.ok)throw 0;
+    const s=await r.json();if(s.error)throw 0;
+    S=s;render();
+  }catch{$('status').textContent='⚠ Can’t load live data'+(S?', showing the last update':'')+'. Retrying…'}
+}
+addEventListener('resize',()=>S&&render());
+poll();setInterval(poll,15000);
+</script>
+</body>
+</html>
