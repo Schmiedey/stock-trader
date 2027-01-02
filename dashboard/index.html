@@ -95,13 +95,6 @@ body{background:radial-gradient(1200px 500px at 15% -10%,rgba(91,140,255,.10),tr
 .ladder .bar i{position:absolute;top:-3px;width:2px;height:11px;border-radius:2px}
 .trig{display:flex;flex-direction:column;gap:5px;margin-top:8px;max-height:110px;overflow:auto}
 .trig div{font-size:11.5px;color:var(--tx2);padding:5px 8px;background:var(--bg2);border-radius:6px;border-left:2px solid var(--ac)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line2);background:var(--panel2);color:var(--tx);padding:9px 14px;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;transition:.15s}
-.btn:hover{border-color:var(--ac);background:var(--ac2)}
-.btn.go{background:linear-gradient(180deg,#2ce08a,#16a862);border-color:transparent;color:#03140b;width:100%}
-.btn.go.put{background:linear-gradient(180deg,#ff6b84,#d9324f);color:#1a0207}
-.btn.go:disabled{background:var(--line);color:var(--tx3);cursor:not-allowed}
-.btn.sm{padding:5px 10px;font-size:11px}
-.btn.danger:hover{border-color:var(--dn);background:var(--dn2)}
 
 /* positions */
 .pos{border:1px solid var(--line2);border-radius:12px;padding:14px;background:var(--bg2);margin-bottom:10px}
@@ -135,8 +128,6 @@ td.r,th.r{text-align:right}
 .logs .t{color:var(--tx3)}
 
 svg text{font-family:var(--mono)}
-.toast{position:fixed;right:20px;bottom:20px;background:var(--panel2);border:1px solid var(--line2);padding:12px 16px;border-radius:10px;font-size:12.5px;max-width:380px;transform:translateY(120px);opacity:0;transition:.3s;z-index:9}
-.toast.on{transform:none;opacity:1}
 .stale{color:var(--amb)}
 </style>
 </head>
@@ -190,7 +181,6 @@ svg text{font-family:var(--mono)}
       <div class="ladder" id="ladder"></div>
       <div class="trig" id="trig"></div>
       <div id="recBox" style="margin-top:12px"></div>
-      <button class="btn go" id="enterBtn" style="margin-top:12px" disabled>No active signal</button>
     </div>
   </div>
 
@@ -212,7 +202,6 @@ svg text{font-family:var(--mono)}
 
   <div class="card"><h3>Daemon Log <span class="r" id="logMeta"></span></h3><div class="logs" id="logs"></div></div>
 </div>
-<div class="toast" id="toast"></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -473,9 +462,6 @@ function renderSignal(){
   $('recBox').innerHTML=c?`<div class="pos" style="margin:0;padding:10px 12px"><div class="mut" style="font-size:10.5px;letter-spacing:.06em;margin-bottom:6px">RECOMMENDED CONTRACT</div>
     <div class="num" style="font-weight:700">${esc(c.contract_symbol)}</div>
     <div class="num mut" style="font-size:11.5px;margin-top:4px">Δ ${(+c.delta||0).toFixed(2)} · ${fmt$(c.bid,2)} / ${fmt$(c.ask,2)} · IV ${((+c.iv||0)*100).toFixed(0)}%</div></div>`:'';
-  const b=$('enterBtn'),can=(s==='CALL'||s==='PUT');
-  b.disabled=!can;b.className='btn go'+(s==='PUT'?' put':'');
-  b.textContent=can?`Enter ${sym} ${s} (paper)`:'No active signal';
 }
 
 function renderPositions(){
@@ -486,8 +472,7 @@ function renderPositions(){
     const cur=p.current_price,pnl=p.unrealized_pnl_usd||0,col=pnl>=0?'var(--up)':'var(--dn)';
     const mh=cfg.max_hold_time_minutes||20,el=p.elapsed_minutes||0;
     return `<div class="pos"><div class="pos-h"><span class="tag ${p.action}">${p.action}</span><b class="num">${esc(p.contract_symbol)}</b><span class="dim">×${p.current_quantity}</span>
-      <div class="spacer"></div><span class="num ${cls(pnl)}" style="font-size:18px;font-weight:700">${sgn$(pnl)}</span><span class="num ${cls(pnl)}">${(p.unrealized_pnl_pct||0).toFixed(1)}%</span>
-      <button class="btn sm danger" onclick="closePos('${p.id}')">Close</button></div>
+      <div class="spacer"></div><span class="num ${cls(pnl)}" style="font-size:18px;font-weight:700">${sgn$(pnl)}</span><span class="num ${cls(pnl)}">${(p.unrealized_pnl_pct||0).toFixed(1)}%</span></div>
       <div class="track"><div class="rail"></div>
         ${[['STOP',lo],['ENTRY',p.entry_price],['TP1',p.tp1_price],['TP2',hi]].map(([n,v])=>`<div class="mk" style="left:${pc(v)}%"><span>${n} ${(+v).toFixed(2)}</span></div>`).join('')}
         <div class="cur" style="left:${pc(cur)}%;background:${col};box-shadow:0 0 12px ${col}"></div></div>
@@ -599,10 +584,6 @@ function render(){if(!S)return;renderTop();renderKPIs();drawChart();renderSignal
 async function poll(){
   try{const r=await fetch('/api/state');S=await r.json();render()}catch(e){$('daemonTxt').textContent='Dashboard server unreachable';$('daemonDot').className='dot off'}
 }
-function toast(msg,ok=true){const t=$('toast');t.innerHTML=msg;t.style.borderColor=ok?'var(--up)':'var(--dn)';t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),4500)}
-async function act(url){const r=await fetch(url,{method:'POST'});const j=await r.json();toast(j.ok?'Done':esc(j.error||'Failed'),j.ok);poll()}
-$('enterBtn').onclick=()=>{const s=S?.symbols?.[sym]?.signal;if(confirm(`Open a paper ${sym} ${s} 0DTE position?`))act('/api/0dte/enter?symbol='+sym)};
-window.closePos=id=>{if(confirm('Close this position at the current mark?'))act('/api/0dte/close?id='+encodeURIComponent(id))};
 window.addEventListener('resize',()=>S&&(renderEquity()));
 poll();setInterval(poll,3000);
 </script>

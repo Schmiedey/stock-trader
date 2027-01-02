@@ -82,8 +82,6 @@ tr:hover td{background:rgba(42,46,57,.45)}
 .side.buy{background:rgba(41,98,255,.18);color:#82a2ff}
 .side.sell{background:rgba(242,54,69,.15);color:var(--dn)}
 .side.fly{background:rgba(255,152,0,.15);color:var(--org)}
-.xbtn{border:1px solid var(--line2);border-radius:4px;padding:3px 10px;font-size:12px}
-.xbtn:hover{border-color:var(--dn);color:var(--dn)}
 .empty{color:var(--tx2);text-align:center;padding:40px 0}
 .acctGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line)}
 .acctGrid div{background:var(--pane);padding:16px 18px}
@@ -114,8 +112,6 @@ tr:hover td{background:rgba(42,46,57,.45)}
 .sig.CALL{background:rgba(8,153,129,.15);color:var(--up)}
 .sig.PUT{background:rgba(242,54,69,.15);color:var(--dn)}
 .sig.NEUTRAL{background:var(--line);color:var(--tx2)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,80px);background:var(--pane);border:1px solid var(--line2);padding:10px 16px;border-radius:6px;opacity:0;transition:.25s;z-index:20}
-.toast.on{transform:translate(-50%,0);opacity:1}
 a{color:inherit;text-decoration:none}
 @media(max-width:1100px){.app{grid-template-columns:0 1fr 0}.right,.left{display:none}}
 </style>
@@ -187,7 +183,6 @@ a{color:inherit;text-decoration:none}
     <div class="det" id="det"></div>
   </div>
 </div>
-<div class="toast" id="toast"></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -393,7 +388,7 @@ function renderPanel(){
   let h='';
   if(panelTab==='pos'){
     h=pos.length?`<table><tr><th>Symbol</th><th>Side</th><th>Contract</th><th class="r">Qty</th><th class="r">Avg Fill</th><th class="r">Mark</th><th class="r">Unrealized P&amp;L</th><th>Opened</th><th></th></tr>`+
-      pos.map(p=>p.k==='scalp'?`<tr><td><b>${p.symbol}</b></td><td><span class="side buy">BUY</span></td><td>${esc(p.contract_symbol)}</td><td class="r">${p.current_quantity}</td><td class="r">${(+p.entry_price).toFixed(2)}</td><td class="r">${(+p.current_price).toFixed(2)}</td><td class="r ${cls(p.unrealized_pnl_usd)}">${sgn$(p.unrealized_pnl_usd)} (${(+p.unrealized_pnl_pct).toFixed(1)}%)</td><td class="mut">${esc((p.entry_timestamp||'').slice(11,16))}</td><td class="r"><button class="xbtn" onclick="closePos('${p.id}')">Close</button></td></tr>`
+      pos.map(p=>p.k==='scalp'?`<tr><td><b>${p.symbol}</b></td><td><span class="side buy">BUY</span></td><td>${esc(p.contract_symbol)}</td><td class="r">${p.current_quantity}</td><td class="r">${(+p.entry_price).toFixed(2)}</td><td class="r">${(+p.current_price).toFixed(2)}</td><td class="r ${cls(p.unrealized_pnl_usd)}">${sgn$(p.unrealized_pnl_usd)} (${(+p.unrealized_pnl_pct).toFixed(1)}%)</td><td class="mut">${esc((p.entry_timestamp||'').slice(11,16))}</td><td></td></tr>`
         :`<tr><td><b>${p.symbol}</b></td><td><span class="side fly">SELL FLY</span></td><td>${p.center-p.width}/${p.center}/${p.center+p.width} 0DTE</td><td class="r">${p.units}</td><td class="r">${(+p.credit).toFixed(2)} cr</td><td class="r">${(+p.mark_cost).toFixed(2)}</td><td class="r ${cls(p.unrealized_pnl_usd)}">${sgn$(p.unrealized_pnl_usd)}</td><td class="mut">${esc((p.entry_time||'').slice(11,16))}</td><td class="r mut">auto-close ${esc(P.config?.close_time||'15:50')}</td></tr>`).join('')+`</table>`
       :`<div class="empty">No open positions. The scalper trades 9:45–11:30 ET; the iron fly opens at ${esc(P.config?.entry_time||'13:30')} ET.</div>`;
   }else if(panelTab==='hist'){
@@ -454,8 +449,6 @@ tog('tCross',()=>chart.applyOptions({crosshair:{mode:$('tCross').classList.conta
 $('tFit').onclick=()=>setSeries(true);
 $('tLatest').onclick=()=>chart.timeScale().scrollToRealTime();
 $('tShot').onclick=()=>{const a=document.createElement('a');a.href=chart.takeScreenshot().toDataURL('image/png');a.download=`${sym}-${tf}-${todayNY()}.png`;a.click()};
-window.closePos=async id=>{if(!confirm('Close this paper position at the current mark?'))return;
-  const j=await (await fetch('/api/0dte/close?id='+encodeURIComponent(id),{method:'POST'})).json();const t=$('toast');t.textContent=j.ok?'Position closed':(j.error||'Failed');t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3500);poll()};
 // resizable bottom panel
 (()=>{let y0,h0;$('split').onmousedown=e=>{y0=e.clientY;h0=$('panel').parentElement.offsetHeight;
   const mv=ev=>{const h=Math.max(120,Math.min(window.innerHeight*.6,h0-(ev.clientY-y0)));$('app').style.setProperty('--bottom',h+'px')};

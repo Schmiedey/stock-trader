@@ -249,54 +249,6 @@ def full_state() -> dict:
     return state
 
 
-def manual_enter(symbol: str) -> dict:
-    from zero_dte_scalper.src.tracker import open_position
-    from zero_dte_scalper.src.signals import evaluate_scalp_signals
-    from zero_dte_scalper.src.options_selector import select_best_contract
-
-    sig = evaluate_scalp_signals(symbol=symbol)
-    action = sig.get("signal")
-    if action not in ("CALL", "PUT"):
-        return {"ok": False, "error": f"No active {symbol} signal (currently {action}). Not entering."}
-
-    rec = select_best_contract(symbol=symbol, action=action)
-    if not rec or not rec.get("contract"):
-        return {"ok": False, "error": f"No liquid 0DTE contract found for {symbol}"}
-
-    c = rec["contract"]
-    entry_px = rec.get("entry_price", c.get("ask", 0.50))
-    sizing = rec.get("sizing", {})
-    qty = max(1, sizing.get("suggested_contracts", sizing.get("contracts", 1)))
-    t = rec.get("targets", {})
-    pos = open_position(
-        symbol=symbol,
-        action=action,
-        contract_symbol=c["contract_symbol"],
-        strike=c["strike"],
-        expiration=rec["expiration"],
-        entry_price=entry_px,
-        quantity=qty,
-        stop_loss_price=t.get("stop_loss_price") or t.get("stop_price") or round(entry_px * 0.80, 2),
-        tp1_price=t.get("tp1_price") or t.get("target_1") or round(entry_px * 1.30, 2),
-        tp2_price=t.get("tp2_price") or t.get("target_2") or round(entry_px * 1.80, 2),
-        setup_name=sig.get("primary_setup", "Manual dashboard entry"),
-        entry_spot_price=sig.get("current_price", 0.0),
-        iv=c.get("iv", 0.16),
-    )
-    return {"ok": True, "position": pos}
-
-
-def manual_close(position_id: str) -> dict:
-    from zero_dte_scalper.src.tracker import close_position, load_active_positions
-    target = next((p for p in load_active_positions() if p.get("id") == position_id
-                   or p.get("contract_symbol") == position_id), None)
-    if not target:
-        return {"ok": False, "error": f"Position not found: {position_id}"}
-    px = target.get("current_price", target.get("entry_price", 0.50))
-    res = close_position(position_id=target["id"], exit_price=px, reason="Manual UI Close")
-    return {"ok": res is not None, "trade": res}
-
-
 class Handler(BaseHTTPRequestHandler):
     def _send(self, body: bytes, ct: str, status: int = 200):
         self.send_response(status)
@@ -308,18 +260,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json(self, obj, status: int = 200):
         self._send(json.dumps(obj, default=str).encode("utf-8"), "application/json", status)
-
-    def do_POST(self):
-        u = urlparse(self.path)
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        try:
-            if u.path == "/api/0dte/enter":
-                return self._json(manual_enter(q.get("symbol", "SPY").upper()))
-            if u.path == "/api/0dte/close":
-                return self._json(manual_close(q.get("id") or q.get("contract", "")))
-        except Exception as e:
-            return self._json({"ok": False, "error": str(e)}, 500)
-        self._json({"ok": False, "error": "not found"}, 404)
 
     def do_GET(self):
         path = urlparse(self.path).path
@@ -338,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/quotes":
             return self._json(get_quotes())
         if path.startswith("/api/"):
-            return self._json({"ok": False, "error": "use POST for actions"}, 405)
+            return self._json({"ok": False, "error": "not found"}, 404)
         page = HTML_PATH if path.startswith("/analytics") else CHART_PATH if path.startswith("/chart") else HOME_PATH
         if not page.exists():
             page = HTML_PATH
