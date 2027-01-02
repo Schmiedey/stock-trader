@@ -232,7 +232,9 @@ class ZeroDteScalperDaemon:
                     log(f"↩️ [{why}] | {contract_sym}")
                     journal({"symbol": pos["symbol"], "event": "EXIT", "reason": why, "contract": contract_sym})
                     continue
-            decision = decide_exit(pos, self.config, session_phase)
+            # Left over from an earlier day (app was down or restored an old ledger at 15:50): flat as soon as the market opens
+            overdue = session.get("is_market_open") and pos.get("entry_date", get_today_ny_date()) < get_today_ny_date()
+            decision = decide_exit(pos, self.config, "MANDATORY_FLAT" if overdue else session_phase)
 
             if decision["log"]:
                 log(f"{decision['log']} | {contract_sym}")

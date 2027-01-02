@@ -161,3 +161,25 @@ def test_shares_ignore_option_premium_rules_but_go_flat_at_close():
                current_price=700.0, current_quantity=38, elapsed_minutes=300, unrealized_pnl_pct=-7.7)
     assert decide_exit(pos, cfg, "PRIME_MORNING")["action"] is None       # no TP2/stagnation on a short
     assert decide_exit(pos, cfg, "MANDATORY_FLAT")["action"]["tag"] == "EOD"
+
+
+def test_leftover_shares_close_at_next_open_but_not_before(tmp_path, monkeypatch):
+    import zero_dte_scalper.runner as R
+    _positions(tmp_path, monkeypatch)
+    pos = _open_shares(1)
+    monkeypatch.setattr(R, "update_active_positions_quotes", T.load_active_positions)
+    monkeypatch.setattr(R, "momentum_exit", lambda *a, **k: None)
+    monkeypatch.setattr(R, "log", lambda *a: None)
+    daemon = R.ZeroDteScalperDaemon()
+
+    def run(phase, is_open):
+        monkeypatch.setattr(R, "get_market_session_state", lambda cfg: {"session_phase": phase, "is_market_open": is_open})
+        daemon.manage_active_positions()
+        return len(T.load_active_positions())
+
+    assert run("OPENING_VOLATILITY", True) == 1      # opened today: keep holding
+    pos["entry_date"] = "2026-12-04"
+    T.save_active_positions([pos])
+    assert run("WEEKEND", False) == 1                # no fills while the market is closed
+    assert run("PRE_MARKET", False) == 1
+    assert run("OPENING_VOLATILITY", True) == 0
