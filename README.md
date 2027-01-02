@@ -19,4 +19,4 @@ Render's free disk is wiped on every deploy, so the paper ledgers live on the `p
 
 At most ~10 minutes of ledger activity can be lost on a redeploy (less if pushes avoid market hours).
 
-View the cloud ledger: https://github.com/Schmiedey/stock-trader/tree/paper-ledger/zero_dte_scalper/data
+View the cloud ledger: https://github.com/WSWesleyWS/stock-trader/tree/paper-ledger/zero_dte_scalper/data

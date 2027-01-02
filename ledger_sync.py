@@ -10,7 +10,7 @@ Persist the paper-trading ledgers to a GitHub branch so they survive Render rede
 
 Env:
   GITHUB_TOKEN   fine-grained PAT with "Contents: read and write" on the repo
-  GITHUB_REPO    owner/name (default Schmiedey/stock-trader)
+  GITHUB_REPO    owner/name (default WSWesleyWS/stock-trader)
   LEDGER_BRANCH  branch to store ledgers on (default paper-ledger)
 """
 from __future__ import annotations
@@ -47,7 +47,7 @@ _last_hash: dict[str, str] = {}
 
 def _cfg():
     return (os.environ.get("GITHUB_TOKEN", "").strip(),
-            os.environ.get("GITHUB_REPO", "Schmiedey/stock-trader"),
+            os.environ.get("GITHUB_REPO", "WSWesleyWS/stock-trader"),
             os.environ.get("LEDGER_BRANCH", "paper-ledger"))
 
 

@@ -14,6 +14,6 @@ services:
       # the app restores from the public branch on boot. GITHUB_TOKEN (optional, set in the
       # dashboard) switches to push-on-change every 5 min instead.
       - key: GITHUB_REPO
-        value: Schmiedey/stock-trader
+        value: WSWesleyWS/stock-trader
       - key: LEDGER_BRANCH
         value: paper-ledger
